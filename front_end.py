@@ -14,6 +14,7 @@ from tkinter import font as tkfont
 import matplotlib
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 from matplotlib.patches import PathPatch
 from matplotlib.path import Path
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
@@ -527,21 +528,34 @@ def dessiner_plan(fig, p, lignes=7, colonnes=7):
     fig.set_facecolor(CARD)
     ax = fig.add_subplot(111)
     ax.set_facecolor(CARD)
-    for c in cellules:  # rayon x 0,94 : laisse un joint entre cellules
-        ax.add_patch(PathPatch(hex_arrondi(c["x"], c["y"], r["R"] * 0.94), facecolor=cols[c["groupe"] - 1],
-                               edgecolor="none"))
-        ax.text(c["x"], c["y"], f"G{c['groupe']}", ha="center", va="center", fontsize=8,
-                weight="bold", color="#1E2233")
-    # Visualise D : cellule centrale -> cellule co-canal la plus proche
     centre = cellules[len(cellules) // 2]
     voisins = [c for c in cellules if c["groupe"] == centre["groupe"] and c is not centre]
-    if voisins:
-        v = min(voisins, key=lambda c: (c["x"] - centre["x"]) ** 2 + (c["y"] - centre["y"]) ** 2)
+    v = min(voisins, key=lambda c: (c["x"] - centre["x"]) ** 2 + (c["y"] - centre["y"]) ** 2) if voisins else None
+
+    for c in cellules:  # rayon x 0,94 : laisse un joint entre cellules
+        is_pair = c is centre or c is v
+        ax.add_patch(PathPatch(
+            hex_arrondi(c["x"], c["y"], r["R"] * 0.94),
+            facecolor=cols[c["groupe"] - 1],
+            edgecolor=CORAL if is_pair else "none",
+            linewidth=2.0 if is_pair else 0,
+            zorder=2 if is_pair else 1,
+        ))
+        ax.text(c["x"], c["y"], f"G{c['groupe']}", ha="center", va="center", fontsize=8,
+                weight="bold", color="#1E2233", zorder=4)
+    # Visualise D sans masquer aucune cellule : contour sur la paire co-canale, flèche sous les labels et légende hors grille
+    if v is not None:
         ax.annotate("", (v["x"], v["y"]), (centre["x"], centre["y"]),
-                    arrowprops=dict(arrowstyle="<->", color=CORAL, lw=2.5))
-        ax.text((v["x"] + centre["x"]) / 2, (v["y"] + centre["y"]) / 2, f"D = {r['D']:.2f} km",
-                color="white", weight="bold", fontsize=9, ha="center", va="bottom",
-                bbox=dict(boxstyle="round,pad=0.4,rounding_size=0.9", facecolor=CORAL, edgecolor="none"))
+                    arrowprops=dict(arrowstyle="<->", color=CORAL, lw=1.8, ls="--", alpha=0.85,
+                                    shrinkA=10, shrinkB=10),
+                    zorder=3)
+        handle = Line2D([0], [0], color=CORAL, lw=1.8, ls="--", marker="o", markersize=5,
+                        markerfacecolor="none", markeredgecolor=CORAL,
+                        label=f"D = {r['D']:.2f} km (co-canal G{centre['groupe']})")
+        leg = ax.legend(handles=[handle], loc="lower left", bbox_to_anchor=(0.0, 1.0),
+                        frameon=False, fontsize=8.5, labelcolor=CORAL, borderaxespad=0.2)
+        for t in leg.get_texts():
+            t.set_weight("bold")
     ax.set_aspect("equal")
     ax.autoscale_view()
     ax.margins(0.04)
@@ -550,8 +564,9 @@ def dessiner_plan(fig, p, lignes=7, colonnes=7):
     ax.tick_params(colors=MUTED, labelsize=8, length=0)
     ax.set_xlabel("x (km)", color=MUTED, fontsize=8)
     ax.set_ylabel("y (km)", color=MUTED, fontsize=8)
-    ax.set_title(f"{lignes}×{colonnes} cellules — N = {p['N']}, R = {r['R']:.2f} km, D = {r['D']:.2f} km, "
-                 f"SIR = {r['SIR']:.1f} dB ({'OK' if r['SIR_ok'] else 'KO'})", fontsize=9, color=MUTED, loc="left")
+    ax.set_title(f"{lignes}×{colonnes} cellules — N = {p['N']}, R = {r['R']:.2f} km, "
+                 f"SIR = {r['SIR']:.1f} dB ({'OK' if r['SIR_ok'] else 'KO'})",
+                 fontsize=8.5, color=MUTED, loc="left", pad=20)
     fig.tight_layout()
     return cellules
 
